@@ -1,3 +1,4 @@
 (defpackage #:optimize-backend-cassowary
   (:use #:cl #:optimize-protocol)
-  (:export))
+  (:export #:cassowary-backend
+           #:cassowary-session-statistics))

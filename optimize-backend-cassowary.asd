@@ -7,6 +7,7 @@
   :serial t
   :pathname "src"
   :components ((:file "package")
+               (:file "tableau")
                (:file "cassowary"))
   :in-order-to ((test-op (test-op "optimize-backend-cassowary/tests"))))
 

@@ -2,7 +2,7 @@
 
 An [optimize-protocol](https://github.com/egao1980/optimize-protocol) backend for interactive use: the Cassowary method, an incremental simplex over exact rationals. A session keeps one tableau; adding and removing constraints and variables and suggesting values for edit variables change that tableau, and `update` goes on from where the last one stopped. Pure Lisp, no dependency besides optimize-protocol 0.2.0.
 
-Version 0.1.0, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
+Version 0.1.1, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
 
 ```lisp
 (asdf:load-system "optimize-backend-cassowary")
@@ -119,5 +119,7 @@ Every constraint, required or soft, enters the tableau with two columns of its o
 ```
 
 runs the backend's own tests (one-shot answers, sessions, layout sessions, generated session scripts compared with re-solving sessions on `optimize-backend-simplex`) and the conformance suite of optimize-protocol on a `cassowary-backend`.
+
+It also runs `optimize-backend-cassowary/logic/tests`, the tests of [`optimize-protocol/logic`](https://github.com/egao1980/optimize-protocol) (problems from facts), on this backend, `optimize-backend-simplex` and `logic-backend-datalog`. They live here because this repo stands above all of those.
 
 MIT.

@@ -11,9 +11,9 @@
 (deftest capabilities
   (let* ((backend (cassowary))
          (capabilities (backend-capabilities backend)))
-    (ok (= (length capabilities) 5))
+    (ok (= (length capabilities) 6))
     (ok (null (set-exclusive-or capabilities
-                                '(:linear :exact :strengths :lex :sessions))))
+                                '(:linear :exact :strengths :lex :sessions :ranges))))
     ;; :strengths and :lex: it takes such a problem as it is. x + y = 6
     ;; (weak) can hold, then x is as large as it gets, 6, and y is 0.
     (let ((problem (make-problem

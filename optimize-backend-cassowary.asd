@@ -1,5 +1,5 @@
 (defsystem "optimize-backend-cassowary"
-  :version "0.1.1"
+  :version "0.1.2"
   :description "optimize-protocol backend: the Cassowary method, incremental solving over exact rationals for interactive use, pure Lisp"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -12,7 +12,7 @@
   :in-order-to ((test-op (test-op "optimize-backend-cassowary/tests"))))
 
 (defsystem "optimize-backend-cassowary/tests"
-  :version "0.1.1"
+  :version "0.1.2"
   :description "Tests of optimize-backend-cassowary, the optimize-protocol conformance suite on it, and the tests of optimize-protocol/logic"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -29,7 +29,8 @@
                (:file "solve")
                (:file "sessions")
                (:file "layout")
-               (:file "generated"))
+               (:file "generated")
+               (:file "pivots"))
   ;; Both suites always run; the test-op fails when either one failed.
   :perform (test-op (o c)
                     (let ((own (symbol-call :optimize-backend-cassowary/tests

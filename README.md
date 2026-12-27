@@ -2,7 +2,7 @@
 
 An [optimize-protocol](https://github.com/egao1980/optimize-protocol) backend for interactive use: the Cassowary method, an incremental simplex over exact rationals. A session keeps one tableau; adding and removing constraints and variables and suggesting values for edit variables change that tableau, and `update` goes on from where the last one stopped. Pure Lisp, no dependency besides optimize-protocol 0.2.0.
 
-Version 0.1.1, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
+Version 0.1.2, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
 
 ```lisp
 (asdf:load-system "optimize-backend-cassowary")
@@ -110,7 +110,21 @@ Two sessions made the same way make the same pivots.
 
 ## How it works
 
-Every constraint, required or soft, enters the tableau with two columns of its own, which stand in it with opposite signs. One of them can always be the row's basic variable, so no constraint is ever refused and adding one never pivots. The errors of required constraints cost 1 at an internal level that comes before every level of the problem: the required constraints cannot hold exactly when that level is positive at its optimum. Removing a constraint whose columns are both nonbasic frees its marker; the next `update` takes it out of the tableau with one pivot. Choices among columns and rows are by Bland's rule, level by level, on a numbering by order of creation, so the method ends on degenerate problems. The source, `src/tableau.lisp`, says the rest.
+Every constraint, required or soft, enters the tableau with two columns of its own, which stand in it with opposite signs. One of them can always be the row's basic variable, so no constraint is ever refused and adding one never pivots. The errors of required constraints cost 1 at an internal level that comes before every level of the problem: the required constraints cannot hold exactly when that level is positive at its optimum. Removing a constraint whose columns are both nonbasic frees its marker; the next `update` takes it out of the tableau with one pivot. Choices among columns and rows are by Bland's rule, level by level, on a numbering by order of creation, so the method ends on degenerate problems. A pivot goes column by column and touches only the terms that change; the candidates for the next step wait in a heap. A chain of N things, each placed after the one before, takes about 6.5 N pivots and leaves about N² terms in the tableau, so its time still grows faster than N. The source, `src/tableau.lisp`, says the rest.
+
+## Speed
+
+First solve of a ui-layout column of N siblings, SBCL 2.6.11 on Windows, medians of 7 alternating runs on a busy machine:
+
+| N | pivots | 0.1.1 | 0.1.2 |
+|---|---|---|---|
+| 10 | 69 | 0.83 ms | 0.18 ms |
+| 30 | 199 | 5.9 ms | 0.84 ms |
+| 100 | 654 | 63 ms | 6.2 ms |
+| 200 | 1304 | 284 ms | 23 ms |
+| 400 | 2604 | 1090 ms | 250 ms (170 to 320) |
+
+0.1.2 makes the pivots of 0.1.1, one for one, so every answer is the same one, also where several are optimal.
 
 ## Tests
 
@@ -118,7 +132,7 @@ Every constraint, required or soft, enters the tableau with two columns of its o
 (asdf:test-system "optimize-backend-cassowary")
 ```
 
-runs the backend's own tests (one-shot answers, sessions, layout sessions, generated session scripts compared with re-solving sessions on `optimize-backend-simplex`) and the conformance suite of optimize-protocol on a `cassowary-backend`.
+runs the backend's own tests (one-shot answers, sessions, layout sessions, generated session scripts compared with re-solving sessions on `optimize-backend-simplex`, chains whose pivots and values were recorded with 0.1.1) and the conformance suite of optimize-protocol on a `cassowary-backend`.
 
 It also runs `optimize-backend-cassowary/logic/tests`, the tests of [`optimize-protocol/logic`](https://github.com/egao1980/optimize-protocol) (problems from facts), on this backend, `optimize-backend-simplex` and `logic-backend-datalog`. They live here because this repo stands above all of those.
 

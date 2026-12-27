@@ -48,7 +48,7 @@
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("logic-protocol"
-               (:version "optimize-protocol/logic" "0.10.0")
+               (:version "optimize-protocol/logic" "0.11.0")
                (:version "logic-backend-datalog" "0.8.1")
                (:version "optimize-backend-simplex" "0.2.0")
                "optimize-backend-cassowary"
@@ -66,6 +66,7 @@
                (:file "delta")
                (:file "synchronize")
                (:file "update")
+               (:file "left-out")
                (:file "values")
                (:file "integer")
                (:file "core")

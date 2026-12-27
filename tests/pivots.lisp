@@ -87,3 +87,21 @@ wider, too narrow, and wide again, and a thing is dragged."
                (:optimal 292 811680415) (:infeasible 393 811680415)
                (:optimal 473 80776101) (:optimal 528 945001676)
                (:optimal 593 650087828)))))
+
+(deftest a-chain-moves-with-its-end
+  ;; the conformance suite holds every range to its word; this is what a layout
+  ;; asks for: the window's row, over the widths at which all things fit
+  (let* ((problem (make-problem
+                   :variables '(left (width :lower 0))
+                   :constraints '((:constraint origin (= left 0))
+                                  (:constraint window (<= (+ left width) 300))
+                                  (:constraint wanted (= width 120) :strength :weak)
+                                  (:constraint half (= width 150) :strength :strong)))))
+    (multiple-value-bind (solution range)
+        (solve-range problem 'window :backend (cassowary))
+      (ok (equal (solution-values solution) '((left . 0) (width . 150))))
+      (ok (equal range '(:low -150 :high nil :slopes ((left . 0) (width . 0))))))
+    (multiple-value-bind (solution range)
+        (solve-range problem 'half :backend (cassowary))
+      (ok (equal (solution-values solution) '((left . 0) (width . 150))))
+      (ok (equal (getf range :slopes) '((left . 0) (width . 1)))))))

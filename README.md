@@ -1,8 +1,8 @@
 # optimize-backend-cassowary
 
-An [optimize-protocol](https://github.com/egao1980/optimize-protocol) backend for interactive use: the Cassowary method, an incremental simplex over exact rationals. A session keeps one tableau; adding and removing constraints and variables and suggesting values for edit variables change that tableau, and `update` goes on from where the last one stopped. Pure Lisp, no dependency besides optimize-protocol 0.2.0.
+An [optimize-protocol](https://github.com/egao1980/optimize-protocol) backend for interactive use: the Cassowary method, an incremental simplex over exact rationals. A session keeps one tableau; adding and removing constraints and variables and suggesting values for edit variables change that tableau, and `update` goes on from where the last one stopped. Pure Lisp, no dependency besides optimize-protocol 0.13.0.
 
-Version 0.1.2, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
+Version 0.2.0, built from the [optimize brief](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/optimize.md) (slice OP1).
 
 ```lisp
 (asdf:load-system "optimize-backend-cassowary")
@@ -14,7 +14,7 @@ Loading the system sets `optimize-protocol:*optimize-backend*` to a `cassowary-b
 
 ```lisp
 (make-instance 'cassowary-backend)
-(backend-capabilities backend)          ; (:linear :exact :strengths :lex :sessions)
+(backend-capabilities backend)          ; (:linear :exact :strengths :lex :sessions :ranges)
 (cassowary-session-statistics session)  ; (:pivots n :rows n :columns n)
 ```
 
@@ -24,6 +24,7 @@ Loading the system sets `optimize-protocol:*optimize-backend*` to a `cassowary-b
 - **Sessions.** Changes do not rebuild the tableau. After a suggested value changed, `update` makes dual simplex steps; after a row was added, primal steps. An `update` with nothing changed makes no pivot.
 - **Infeasible is a status.** Required constraints that cannot hold together answer `:infeasible` at `update`; the values of the last layout that worked stay. The session keeps working and answers `:optimal` again once a change removes the conflict, whichever side of it goes. `session-infeasible-core` names the constraints in the way.
 - **Budget.** A step is a pivot. Every `update` and every one-shot `solve` takes at least one. When the budget runs out the answer is `:budget` (or the handler of `optimize-budget-exceeded` allows more with `store-value`); the session stays usable and the next `update` goes on.
+- **Ranges** (0.2.0). `optimize-protocol:solve-range` answers with the range of one right-hand side in which every pivot stays the same, and how each value moves in it. The right-hand side is followed through the tableau as a second constant per row, and each comparison that decides a pivot narrows the range. So the answers in the range are the ones `solve` gives, exactly, also where several are optimal.
 - **One-shot.** `solve` is a session used once. No duals and no certificates in 0.1.0; `infeasible-core` works through the protocol's default method.
 
 It does not do integer variables.
@@ -124,7 +125,7 @@ First solve of a ui-layout column of N siblings, SBCL 2.6.11 on Windows, medians
 | 200 | 1304 | 284 ms | 23 ms |
 | 400 | 2604 | 1090 ms | 250 ms (170 to 320) |
 
-0.1.2 makes the pivots of 0.1.1, one for one, so every answer is the same one, also where several are optimal.
+0.1.2 makes the pivots of 0.1.1, one for one, so every answer is the same one, also where several are optimal. So does 0.2.0.
 
 ## Tests
 

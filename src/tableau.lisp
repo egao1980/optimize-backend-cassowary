@@ -189,6 +189,8 @@ lexicographically."
   "A row of the tableau: basic = constant + terms."
   (basic nil)
   (constant 0 :type rational)
+  ;; how the constant moves with the right-hand side that TABLEAU-TRACK follows
+  (slope 0 :type rational)
   ;; its terms: the first SIZE entries, in no order
   (entries #() :type simple-vector)
   (size 0 :type fixnum)
@@ -232,6 +234,8 @@ lexicographically."
   (stage-costs nil :read-only t)
   (next-index 0 :type fixnum)
   (pivots 0 :type (integer 0))
+  (low nil :type (or null rational)) ; see KEEP-SIGN; NIL: no end
+  (high nil :type (or null rational))
   ;; the first so many of each vector, in no order
   (columns #() :type simple-vector)
   (column-count 0 :type fixnum)
@@ -554,7 +558,8 @@ substituted out of every other row and of the objective row."
     ;; leaving = c + a entering + rest  =>  entering = (leaving - c - rest) / a
     (remove-entry entry)
     (let ((scale (/ -1 coefficient)))
-      (setf (row-constant row) (* scale (row-constant row)))
+      (setf (row-constant row) (* scale (row-constant row))
+            (row-slope row) (* scale (row-slope row)))
       (scale-terms row scale))
     (setf (row-basic row) entering
           (column-row entering) row
@@ -562,11 +567,15 @@ substituted out of every other row and of the objective row."
     (row-changed tableau row)
     ;; entering = c' + rest' + leaving / a, put into the rows that mention it:
     ;; the constants, the columns of rest', and LEAVING, which is in no row
-    (let ((constant (row-constant row)))
+    (let ((constant (row-constant row))
+          (slope (row-slope row)))
       (unless (eql 0 constant)
         (do-uses (other factor entering)
           (incf (row-constant other) (* factor constant))
-          (row-changed tableau other))))
+          (row-changed tableau other)))
+      (unless (eql 0 slope)
+        (do-uses (other factor entering)
+          (incf (row-slope other) (* factor slope)))))
     (do-terms (column value row)
       (when (plusp (column-size entering))
         (add-scaled-column column entering value))
@@ -763,26 +772,67 @@ optimal."
     (or best
         (internal-error "no column to enter for ~A" row))))
 
-(defun limiting-row (column direction)
+;;; Ranges. A solve that follows a right-hand side carries, beside each
+;;; constant c, its slope s: with that side moved by t the constant is c + s t.
+;;; The terms and the costs do not depend on it. So the pivots stay the same for
+;;; every t at which each comparison of constants on the way comes out as it did
+;;; at t = 0, and there are three kinds: the sign of a new row's constant, the
+;;; order of two ratios, and whether the error of a required row is positive.
+;;; KEEP-SIGN narrows the range of t at each. This is for a tableau solved once,
+;;; from its first pivot on: no row of it is ever negative.
+
+(defun keep-sign (tableau constant slope)
+  "Note that the way through TABLEAU depends on the sign of CONSTANT + SLOPE * t
+at t = 0: narrow the range of t to where the sign is the same."
+  (unless (eql 0 slope)
+    (let ((root (- (/ constant slope)))
+          (low (tableau-low tableau))
+          (high (tableau-high tableau)))
+      (when (and (<= root 0) (or (null low) (< low root)))
+        (setf (tableau-low tableau) root))
+      (when (and (>= root 0) (or (null high) (< root high)))
+        (setf (tableau-high tableau) root)))))
+
+(defun tableau-track (tableau id)
+  "Follow how the answer of TABLEAU, in which no pivot was made yet, moves with
+the right-hand side of the row ID: that is rhs + t from here on."
+  (let* ((record (constraint-record tableau id))
+         (marker (record-marker record))
+         (row (column-row marker))
+         (sign (record-sign record)))
+    (unless row
+      (setf row (column-row (column-twin marker))
+            sign (- sign)))
+    (setf (row-slope row) sign)
+    (keep-sign tableau (row-constant row) sign)))
+
+(defun limiting-row (tableau column direction)
   "The row whose basic column reaches zero first as the nonbasic COLUMN
 grows (DIRECTION 1) or falls (-1), among the rows whose basic column must
 not be negative; ties by the lowest index of the basic column. NIL when
 nothing limits COLUMN."
   (let ((best nil)
-        (best-ratio nil))
+        (best-ratio nil)
+        (best-slope nil))
     (do-uses (row coefficient column)
       (let ((basic (row-basic row))
             (rate (* direction coefficient)))
         (when (and (minusp rate)
                    (not (column-free-p basic)))
-          (let ((ratio (/ (row-constant row) (- rate))))
+          (let ((ratio (/ (row-constant row) (- rate)))
+                (slope (if (eql 0 (row-slope row))
+                           0
+                           (/ (row-slope row) (- rate)))))
+            (unless (or (null best) (eql slope best-slope))
+              (keep-sign tableau (- ratio best-ratio) (- slope best-slope)))
             (when (or (null best)
                       (< ratio best-ratio)
                       (and (= ratio best-ratio)
                            (< (column-index basic)
                               (column-index (row-basic best)))))
               (setf best row
-                    best-ratio ratio))))))
+                    best-ratio ratio
+                    best-slope slope))))))
     best))
 
 (defun free-row (column)
@@ -824,9 +874,10 @@ position, so the positions are finished in order. In an :ENTERING phase."
   (do-rows (row tableau)
     (let ((basic (row-basic row)))
       (when (and (eq (column-kind basic) :error)
-                 (eql (column-level basic) 0)
-                 (plusp (row-constant row)))
-        (return-from required-rows-violated-p t))))
+                 (eql (column-level basic) 0))
+        (keep-sign tableau (row-constant row) (row-slope row))
+        (when (plusp (row-constant row))
+          (return-from required-rows-violated-p t)))))
   nil)
 
 (defun solve-tableau (tableau budget)
@@ -888,8 +939,8 @@ released column; step 3 by Bland's rule at each position in turn."
                      (leading (cost-leading-position cost))
                      (direction (if (and leading (plusp (svref cost leading))) -1 1)))
                 (exchange column
-                          (or (limiting-row column direction)
-                              (limiting-row column (- direction))
+                          (or (limiting-row tableau column direction)
+                              (limiting-row tableau column (- direction))
                               (free-row column))))))
         (begin-phase tableau :entering)
         (loop
@@ -901,7 +952,7 @@ released column; step 3 by Bland's rule at each position in turn."
               (setf required-checked t))
             (unless column
               (return :optimal))
-            (let ((row (limiting-row column direction)))
+            (let ((row (limiting-row tableau column direction)))
               (cond (row
                      (exchange column row))
                     ((>= position (tableau-objective-start tableau))
@@ -912,17 +963,34 @@ released column; step 3 by Bland's rule at each position in turn."
 
 ;;; The answer
 
-(defun tableau-values (tableau)
-  "((name . value) ...) for every variable of TABLEAU, in order of adding:
-the constant of its row, or 0 for a nonbasic one."
+(defun variable-columns (tableau)
+  "The columns of the variables of TABLEAU, in order of adding."
   (let ((columns '()))
     (maphash (lambda (name column)
                (declare (ignore name))
                (push column columns))
              (tableau-variables tableau))
-    (loop for column in (sort columns #'< :key #'column-index)
-          for row = (column-row column)
-          collect (cons (column-name column) (if row (row-constant row) 0)))))
+    (sort columns #'< :key #'column-index)))
+
+(defun tableau-values (tableau)
+  "((name . value) ...) for every variable of TABLEAU, in order of adding:
+the constant of its row, or 0 for a nonbasic one."
+  (loop for column in (variable-columns tableau)
+        for row = (column-row column)
+        collect (cons (column-name column) (if row (row-constant row) 0))))
+
+(defun tableau-range (tableau)
+  "(:low l :high h :slopes ((name . slope) ...)) of TABLEAU, solved after
+TABLEAU-TRACK; or NIL when no other right-hand side is known to take the same
+pivots."
+  (let ((low (tableau-low tableau))
+        (high (tableau-high tableau)))
+    (unless (eql low 0)
+      (list :low low :high high
+            :slopes (loop for column in (variable-columns tableau)
+                          for row = (column-row column)
+                          collect (cons (column-name column)
+                                        (if row (row-slope row) 0)))))))
 
 (defun tableau-statistics (tableau)
   "(:pivots n :rows n :columns n) of TABLEAU."

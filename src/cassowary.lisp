@@ -11,7 +11,7 @@ kept across changes, strengths and :LEX objectives natively, incremental
 sessions, exact rationals."))
 
 (defmethod backend-capabilities ((backend cassowary-backend))
-  (list :linear :exact :strengths :lex :sessions))
+  (list :linear :exact :strengths :lex :sessions :ranges))
 
 (defclass cassowary-session (session)
   ((tableau :initarg :tableau :reader session-tableau))
@@ -53,6 +53,18 @@ is taken even when there is nothing to do."
     (if (eq status :optimal)
         (make-solution problem :optimal :values values)
         (make-solution problem status))))
+
+(defmethod backend-solve-range ((backend cassowary-backend) problem id &key budget)
+  "As BACKEND-SOLVE, with the range in which every pivot stays the same."
+  (check-type budget (or null (integer 0)))
+  (let* ((session (make-session problem :backend backend))
+         (tableau (session-tableau session)))
+    (tableau-track tableau id)
+    (multiple-value-bind (status values) (session-solve session :budget budget)
+      (if (eq status :optimal)
+          (values (make-solution problem :optimal :values values)
+                  (tableau-range tableau))
+          (values (make-solution problem status) nil)))))
 
 (defgeneric cassowary-session-statistics (session)
   (:documentation "(:pivots n :rows n :columns n) of SESSION, a session of a
